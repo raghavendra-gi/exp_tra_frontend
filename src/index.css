@@ -11,7 +11,7 @@
 :root {
   /* Type scale (Elements-style, 14px body) */
   --font-sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --t-xs:12px;  --t-sm:15px;  --t-base:12px; --t-md:15px; --t-lg:16px; --t-xl:20px;
+  --t-xs:12px;  --t-sm:13px;  --t-base:12px; --t-md:15px; --t-lg:16px; --t-xl:20px;
   --lh-tight:1.25; --lh:1.5;
 
   /* legacy names still used inline by a few components */
@@ -2029,8 +2029,7 @@ body.modal-open { overflow:hidden; }
 }
 
 /* Never print the floating status line */
-body:not(.modal-open) .track-pill { display:none !important; }
-
+@media print { .track-pill { display:none !important; } }
 /* ══════════════════════════════════════════════════════════════
    CENTERED PROFESSIONAL LOGIN
    ══════════════════════════════════════════════════════════════ */
