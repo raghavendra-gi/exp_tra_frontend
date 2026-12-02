@@ -22,18 +22,21 @@
  *   So inside the Android app the uploads go through Capacitor's NATIVE http client (CapacitorHttp),
  *   which is not affected. In a browser (or if that is missing) the normal fetch is used.
  *
- * The plugins are reached through the global window.Capacitor, so this file (and the website build)
- * does not need the packages to be installed. They only have to be installed for the Android build.
+ * The plugins are reached with registerPlugin() imported from @capacitor/core. (Do NOT use window.Capacitor.registerPlugin:
+ * that function only exists once @capacitor/core has been imported by the app, so without the import it is undefined
+ * and every plugin call - GPS watcher AND native upload - fails with "registerPlugin is not a function".)
+ * On a normal website @capacitor/core does nothing: isNativePlatform() is false and the browser paths are used.
  */
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { expenseAPI, API_BASE } from '../api/client';
 
-const FLUSH_MIN_MS = 20_000;            // normally upload at most every 20 s…
-const FLUSH_AT_COUNT = 10;              // …or sooner once this many points are waiting
+const FLUSH_MIN_MS = 10_000;            // normally upload at most every 10 s…
+const FLUSH_AT_COUNT = 3;               // …or sooner once this many points are waiting
 const SAFETY_FLUSH_MS = 30_000;         // timer that retries anything left over
 const MAX_BACKOFF_MS = 10 * 60_000;     // after failures, wait longer (up to 10 min) between tries
 const BATCH = 200;                      // server limit per request
-const DISTANCE_FILTER_M = 25;           // Android: report after the phone moved this far
-const MIN_FIX_GAP_MS = 8_000;           // browser fallback: at most one point per 8 s
+const DISTANCE_FILTER_M = 10;           // Android: report after the phone moved this far
+const MIN_FIX_GAP_MS = 5_000;           // browser fallback: at most one point per 5 s
 const MAX_ACCURACY_M = 150;             // Android app: ignore weaker GPS fixes
 const MAX_ACCURACY_BROWSER_M = 1000;    // browser: a computer only knows its position from Wi-Fi/IP (same limit as the server)
 const MAX_QUEUE_PER_TRIP = 3000;
@@ -117,10 +120,9 @@ export function subscribeTracker(fn) { listeners.add(fn); return () => listeners
 export function getTrackerSnapshot() { return snapshot; }
 
 /* ───────────── environment ───────────── */
-const capacitor = () => (typeof window !== 'undefined' ? window.Capacitor : undefined);
-export const isNativeApp = () => !!capacitor()?.isNativePlatform?.();
+export const isNativeApp = () => { try { return !!Capacitor.isNativePlatform(); } catch { return false; } };
 const proxies = {};
-const plugin = (name) => (proxies[name] ||= capacitor().registerPlugin(name));
+const plugin = (name) => (proxies[name] ||= registerPlugin(name));
 const nativePlugin = () => plugin('BackgroundGeolocation');
 
 /* ───────────── queue storage ───────────── */
@@ -154,7 +156,7 @@ const isTransient = (err) =>
 const isPermanent = (err) => !!err?.permanent || /\[object Object\]|Request failed \(4(00|13|22)\)/.test(err?.message || '');
 
 async function postPings(body) {
-  const http = isNativeApp() ? plugin('CapacitorHttp') : null;
+  const http = isNativeApp() ? CapacitorHttp : null;
   if (!http || typeof http.request !== 'function') {
     return expenseAPI('/tracking/pings', { method: 'POST', body: JSON.stringify(body) });
   }
@@ -330,39 +332,88 @@ async function askNotificationPermission() {
   } catch { /* plugin not installed or not needed on this Android version */ }
 }
 
+/**
+ * Try to start the Android background watcher ONCE. Returns true when it is running.
+ * It can fail for a moment right after the app opens (the plugin's service is not connected yet:
+ * "Service not running."), so the caller tries again later instead of giving up for good.
+ */
+async function tryNativeWatcher() {
+  try {
+    await askNotificationPermission();
+    const bg = nativePlugin();
+    const id = await bg.addWatcher(
+      {
+        backgroundTitle: 'Trip tracking is on',
+        backgroundMessage: 'Your location is shared with Accounts while this trip is in progress.',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: DISTANCE_FILTER_M,
+      },
+      onNativeFix,
+    );
+    if (!state.trips.size) {                       // the trip ended while we were starting up
+      try { await bg.removeWatcher({ id }); } catch { /* already gone */ }
+      return false;
+    }
+    state.watcher = { kind: 'native', id };
+    state.mode = 'background';
+    state.problem = '';
+    state.message = '';
+    return true;
+  } catch (err) {
+    const why = err?.message || String(err || '') || 'unknown error';
+    console.warn('[tracker] background watcher could not start:', why);
+    // Show the REAL reason (it used to say "not installed" for every kind of failure).
+    state.message = `Background tracking could not start (${why}). Tracking works only while the app is open; retrying…`;
+    return false;
+  }
+}
+
+/* While the browser location is used inside the Android app, keep trying to switch to the background watcher. */
+const NATIVE_RETRY_MS = [3_000, 6_000, 10_000, 20_000, 30_000, 60_000];
+let upgradeTimer = null;
+let upgradeTries = 0;
+
+function stopUpgradeRetries() {
+  if (upgradeTimer) clearTimeout(upgradeTimer);
+  upgradeTimer = null;
+  upgradeTries = 0;
+}
+
+function scheduleNativeUpgrade() {
+  if (upgradeTimer || !isNativeApp()) return;
+  const wait = NATIVE_RETRY_MS[Math.min(upgradeTries, NATIVE_RETRY_MS.length - 1)];
+  upgradeTimer = setTimeout(async () => {
+    upgradeTimer = null;
+    const web = state.watcher;
+    if (!state.trips.size || !web || web.kind !== 'web') { upgradeTries = 0; return; }
+    upgradeTries += 1;
+    if (await tryNativeWatcher()) {
+      try { navigator.geolocation.clearWatch(web.id); } catch { /* already stopped */ }
+      upgradeTries = 0;
+      emit();
+      return;
+    }
+    emit();
+    scheduleNativeUpgrade();
+  }, wait);
+}
+
 async function startWatcher() {
   if (state.watcher || state.starting) return;
   state.starting = true;
   state.problem = '';
   state.message = '';
   try {
-    if (isNativeApp()) {
-      try {
-        await askNotificationPermission();
-        const bg = nativePlugin();
-        const id = await bg.addWatcher(
-          {
-            backgroundTitle: 'Trip tracking is on',
-            backgroundMessage: 'Your location is shared with Accounts while this trip is in progress.',
-            requestPermissions: true,
-            stale: false,
-            distanceFilter: DISTANCE_FILTER_M,
-          },
-          onNativeFix,
-        );
-        if (!state.trips.size) {                       // the trip ended while we were starting up
-          try { await bg.removeWatcher({ id }); } catch { /* already gone */ }
-          return;
-        }
-        state.watcher = { kind: 'native', id };
-        state.mode = 'background';
-        return;
-      } catch (err) {
-        console.warn('[tracker] background plugin unavailable, using the browser location:', err?.message || err);
-        state.message = 'Background tracking is not installed in this build. Tracking works only while the app is open.';
-      }
+    if (isNativeApp() && (await tryNativeWatcher())) return;
+    // No background watcher (yet): use the browser location right away so no time is lost,
+    // and keep trying to switch to the background watcher.
+    if (state.trips.size) {
+      const keep = state.message;
+      startWebWatcher();
+      if (keep) state.message = keep;
+      if (isNativeApp()) scheduleNativeUpgrade();
     }
-    if (state.trips.size) startWebWatcher();
   } finally {
     state.starting = false;
     emit();
@@ -370,6 +421,7 @@ async function startWatcher() {
 }
 
 async function stopWatcher() {
+  stopUpgradeRetries();
   const w = state.watcher;
   state.watcher = null;
   state.mode = 'off';

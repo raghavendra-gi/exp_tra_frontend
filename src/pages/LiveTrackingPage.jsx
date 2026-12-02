@@ -13,16 +13,52 @@ import { formatDateTime } from '../utils/format';
  * Pick one user (from the list, the drop-down or a pin) and the map shows ONLY that person: their current
  * position, an accuracy circle and the route travelled so far. "Show all trips" brings everybody back.
  * The picked trip is kept in the address (#/live?trip=54), so a refresh or a shared link opens the same user.
- * The page asks the server again every 15 seconds while it is open.
+ * The page asks the server again every 8 seconds while it is open.
+ *
+ * Following: while "Follow live position" is on (default) the map keeps the picked person's pin in view, so a phone that
+ * travels far never leaves the screen. Dragging the map turns following off; the button turns it back on.
+ * Direction: the route carries arrows along its length and the picked person's pin turns into an arrow pointing the way
+ * the phone last moved (worked out from the last two points that are at least a few metres apart).
  *
  * A phone sends a new point after it has moved about 25 m, so a parked phone shows an older "last update"
  * even though tracking is working.
  */
 
-const POLL_MS = 15_000;
+const POLL_MS = 8_000;
 const FRESH_S = 5 * 60;            // newer than this = green
 const STALE_S = 30 * 60;           // older than this = grey
+const MAX_FIT_ZOOM = 18;            // a short route must not zoom the map in to a single building
+const HEADING_MIN_M = 8;             // points closer than this give a random direction (GPS jitter)
 const CIRCLE_MAX_M = 30;             // the accuracy circle on the map is never drawn wider than this (the real accuracy still shows in the details)
+
+const rad = (d) => (d * Math.PI) / 180;
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+function metresBetween(a, b) {
+  const dp = rad(b.lat - a.lat);
+  const dl = rad(b.lng - a.lng);
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dl / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Compass bearing in degrees (0 = north, 90 = east) when moving from a to b. */
+function bearingDeg(a, b) {
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+/** The way the phone last moved, or null when it has not moved far enough to tell. */
+function headingOf(points) {
+  if (!points || points.length < 2) return null;
+  const last = points[points.length - 1];
+  for (let i = points.length - 2; i >= 0; i -= 1) {
+    if (metresBetween(points[i], last) >= HEADING_MIN_M) return bearingDeg(points[i], last);
+  }
+  return null;
+}
+
+const compassName = (deg) => COMPASS[Math.round(deg / 45) % 8];
 
 const initials = (name) => (name || '?').trim().substring(0, 2).toUpperCase();
 
@@ -56,6 +92,7 @@ export default function LiveTrackingPage() {
   const [path, setPath] = useState(null);                       // route of the selected trip
   const [mapState, setMapState] = useState('loading');          // loading | ready | unavailable
   const [keyRejected, setKeyRejected] = useState(() => mapsAuthFailed());   // Google refused the key for this app's address
+  const [follow, setFollow] = useState(true);                  // keep the picked person's pin in view
   const [, setTick] = useState(0);
 
   const mapDivRef = useRef(null);
@@ -64,6 +101,7 @@ export default function LiveTrackingPage() {
   const lineRef = useRef([]);                                   // route overlays
   const circleRef = useRef(null);                               // accuracy circle of the picked trip
   const fittedRef = useRef(false);
+  const followRef = useRef(true);
   const routeFitRef = useRef(null);                             // trip id whose route the map was already fitted to
 
   /* ───────── data ───────── */
@@ -105,6 +143,9 @@ export default function LiveTrackingPage() {
 
   const selected = useMemo(() => trips.find((t) => t.expense_id === selectedId) || null, [trips, selectedId]);
   const selectedLastAt = selected?.last?.at || '';
+  const routePoints = path && path.expense_id === selectedId ? path.points : null;
+  const heading = useMemo(() => headingOf(routePoints), [routePoints]);
+  useEffect(() => { followRef.current = follow; }, [follow]);
 
   // The route of the picked trip; fetched again whenever a newer point arrives.
   useEffect(() => {
@@ -142,6 +183,7 @@ export default function LiveTrackingPage() {
           center: { lat: 20.5937, lng: 78.9629 }, zoom: 5,
           mapTypeControl: false, streetViewControl: false, clickableIcons: false, gestureHandling: 'greedy',
         });
+        map.addListener('dragstart', () => { followRef.current = false; setFollow(false); });   // the person is looking around: stop following
         mapRef.current = { map, Marker: markerLib.Marker || maps.Marker, Polyline: mapsLib.Polyline, Circle: mapsLib.Circle, Bounds: core.LatLngBounds };
         setMapState('ready');
       } catch (err) {
@@ -177,6 +219,19 @@ export default function LiveTrackingPage() {
     m.map.fitBounds(b, 60);
   }, [trips]);
 
+  // Fit the map to a route, but never zoom in further than a street (a 2-point route would otherwise fill the screen).
+  const fitRoute = useCallback((points) => {
+    const m = mapRef.current;
+    if (!m || !points.length) return;
+    if (points.length === 1) { m.map.setCenter(points[0]); m.map.setZoom(16); return; }
+    const b = new m.Bounds();
+    points.forEach((p) => b.extend(p));
+    m.map.fitBounds(b, 60);
+    window.google?.maps?.event?.addListenerOnce(m.map, 'idle', () => {
+      if ((m.map.getZoom() || 0) > MAX_FIT_ZOOM) m.map.setZoom(MAX_FIT_ZOOM);
+    });
+  }, []);
+
   // One marker per trip that has reported a location. When a user is picked, only that user's pin is drawn.
   useEffect(() => {
     const m = mapRef.current;
@@ -197,14 +252,25 @@ export default function LiveTrackingPage() {
       } else {
         marker.setPosition(pos);
       }
-      marker.setLabel({ text: initials(t.employee_name), color: '#ffffff', fontWeight: '700', fontSize: '12px' });
+      if (active && heading != null && window.google?.maps?.SymbolPath) {
+        // The picked person: an arrow that points the way the phone is moving.
+        marker.setLabel(null);
+        marker.setIcon({
+          path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+          scale: 7, rotation: heading,
+          fillColor: '#dc2626', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2,
+        });
+      } else {
+        marker.setIcon(null);
+        marker.setLabel({ text: initials(t.employee_name), color: '#ffffff', fontWeight: '700', fontSize: '12px' });
+      }
       marker.setZIndex(active ? 1000 : 1);
     }
     for (const [id, marker] of markers) {
       if (!live.has(id)) { marker.setMap(null); markers.delete(id); }
     }
     if (!fittedRef.current && live.size) { fittedRef.current = true; fitAll(); }
-  }, [trips, selectedId, mapState, fitAll]);
+  }, [trips, selectedId, mapState, fitAll, heading]);
 
   // Accuracy circle around the picked user's current position.
   useEffect(() => {
@@ -232,6 +298,14 @@ export default function LiveTrackingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, mapState, loading]);
 
+  // Follow: whenever a newer point arrives, bring the picked person back to the middle of the map.
+  useEffect(() => {
+    const m = mapRef.current;
+    const last = selected?.last;
+    if (mapState !== 'ready' || !m || !last || !follow) return;
+    m.map.panTo({ lat: last.lat, lng: last.lng });
+  }, [selectedLastAt, follow, mapState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const showAll = useCallback(() => {
     routeFitRef.current = null;
     setSelectedId(null);
@@ -248,21 +322,20 @@ export default function LiveTrackingPage() {
     if (!path || path.expense_id !== selectedId || !path.points.length) return;
 
     const pts = path.points.map((p) => ({ lat: p.lat, lng: p.lng }));
-    const line = new m.Polyline({ path: pts, map: m.map, strokeColor: '#2563eb', strokeOpacity: 0.9, strokeWeight: 5 });
+    const arrow = window.google?.maps?.SymbolPath
+      ? [{
+        icon: { path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 2.5, strokeColor: '#1e3a8a', fillColor: '#1e3a8a', fillOpacity: 1 },
+        offset: '40px', repeat: '80px',                        // arrows along the line show which way the phone travelled
+      }]
+      : undefined;
+    const line = new m.Polyline({ path: pts, map: m.map, strokeColor: '#2563eb', strokeOpacity: 0.9, strokeWeight: 4, icons: arrow });
     const start = pts.length > 1 ? new m.Marker({ position: pts[0], map: m.map, label: 'S', title: 'Where tracking began' }) : null;
     lineRef.current = start ? [line, start] : [line];
-    if (routeFitRef.current !== selectedId) {        // fit once per user, so the 15 s refresh never fights the person's panning
+    if (routeFitRef.current !== selectedId) {        // fit once per user, so the refresh never fights the person's panning
       routeFitRef.current = selectedId;
-      if (pts.length > 1) {
-        const b = new m.Bounds();
-        pts.forEach((p) => b.extend(p));
-        m.map.fitBounds(b, 60);
-      } else {
-        m.map.setCenter(pts[0]);
-        m.map.setZoom(16);
-      }
+      fitRoute(pts);
     }
-  }, [path, selectedId, mapState]);
+  }, [path, selectedId, mapState, fitRoute]);
 
   /* ───────── render ───────── */
   const extra = Math.max(0, (Date.now() - fetchedAt) / 1000);
@@ -339,7 +412,25 @@ export default function LiveTrackingPage() {
                 Show all trips
               </button>
               {selected && (
-                <span className="live-note" style={{ margin: 0 }}>Showing only <strong>{selected.employee_name}</strong>.</span>
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${follow ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setFollow((v) => !v)}
+                    aria-pressed={follow}
+                  >
+                    {follow ? 'Following live position' : 'Follow live position'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => { setFollow(false); fitRoute((routePoints || []).map((p) => ({ lat: p.lat, lng: p.lng }))); }}
+                    disabled={!routePoints || !routePoints.length}
+                  >
+                    Fit whole route
+                  </button>
+                  <span className="live-note" style={{ margin: 0 }}>Showing only <strong>{selected.employee_name}</strong>.</span>
+                </>
               )}
             </div>
 
@@ -362,6 +453,7 @@ export default function LiveTrackingPage() {
                     <div><dt>Distance so far</dt><dd>{hasPath ? `${path.distance_km.toFixed(1)} km (approx.)` : '…'}</dd></div>
                     <div><dt>Points</dt><dd>{hasPath ? path.count : selected.points}</dd></div>
                     <div><dt>Speed</dt><dd>{last && last.speed != null ? `${Math.round(last.speed * 3.6)} km/h` : '—'}</dd></div>
+                    <div><dt>Heading</dt><dd>{heading != null ? `${compassName(heading)} (${Math.round(heading)}°)` : 'Not moving'}</dd></div>
                     <div><dt>Accuracy</dt><dd>{(last && formatAccuracy(last.accuracy)) || '—'}</dd></div>
                     <div>
                       <dt>Position</dt>
@@ -441,7 +533,7 @@ export default function LiveTrackingPage() {
       )}
 
       <p className="live-note" style={{ marginTop: 'var(--sp-3)' }}>
-        A phone sends a new point after it moves about 25 metres, so a parked phone shows an older “last update” even though tracking is working.
+        A phone sends a new point after it moves about 10 metres, so a parked phone shows an older “last update” even though tracking is working.
       </p>
     </Layout>
   );
