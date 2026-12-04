@@ -1,0 +1,116 @@
+/* Live tracking page: status chips, "gone quiet" badges and the silent-phone alert. Imported by LiveTrackingPage.jsx. */
+
+/* Details panel under the map (these classes had no styles before: the panel was plain stacked text) */
+.live-detail {
+  margin-top: var(--sp-3); padding: var(--sp-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.live-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
+.live-detail-head > div { flex: 1; min-width: 180px; }
+.live-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--sp-2); margin: var(--sp-3) 0 0;
+}
+.live-stats > div {
+  min-width: 0; padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+}
+.live-stats dt { margin: 0 0 2px; font-size: var(--t-xs); color: var(--ink-3); }
+.live-stats dd { margin: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.live-stats .live-stats-wide { grid-column: 1 / -1; }
+
+/* Moving / Stopped / No signal */
+.live-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--t-xs); font-weight: 700; line-height: 1.4;
+  padding: 1px 9px; border-radius: var(--r-full);
+  background: var(--surface-3); color: var(--ink-2);
+}
+.live-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .85; }
+.live-status.is-moving  { background: #dcfce7; color: #166534; }
+.live-status.is-stopped { background: #e2e8f0; color: #334155; }
+.live-status.is-silent  { background: #fee2e2; color: #991b1b; }
+.live-status.is-inactive { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.live-status.is-moving::before { animation: live-pulse 1.6s ease-in-out infinite; }
+
+/* The "Last update …" badge when a phone has gone quiet (green / grey ones already exist in index.css) */
+.live-badge.is-quiet { color: #b45309; }
+.live-badge.is-quiet .live-dot { background: #d97706; animation: live-pulse 1.4s ease-in-out infinite; }
+.live-badge.is-lost  { color: #b91c1c; }
+.live-badge.is-lost  .live-dot { background: #dc2626; animation: live-pulse 1.4s ease-in-out infinite; }
+
+.live-item-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.live-item-warn { font-size: var(--t-xs); font-weight: 600; color: #b91c1c; overflow-wrap: anywhere; }
+.live-near { overflow-wrap: anywhere; }
+
+/* "Show N more" inside the alert, and the calm list of trips that were probably never ended */
+.live-alert-more summary, .live-inactive summary { cursor: pointer; font-weight: 600; }
+.live-alert-more { margin-top: 2px; }
+.live-inactive {
+  margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); color: var(--ink-2);
+  border: 1px solid var(--border); border-radius: var(--r-md); font-size: var(--t-xs);
+}
+.live-inactive[open] summary { margin-bottom: var(--sp-2); }
+
+/* The one-line alert ("7 trips have gone quiet"): click to open the list */
+.live-fold {
+  margin: 0 0 var(--sp-3);
+  border: 1px solid var(--live-fold-border); border-radius: var(--r-md);
+  background: var(--live-fold-bg); color: var(--live-fold-ink);
+  --live-fold-bg: #fffbeb; --live-fold-border: #fde68a; --live-fold-ink: #92400e;
+}
+.live-fold.is-error { --live-fold-bg: #fdeceb; --live-fold-border: #f5c2bf; --live-fold-ink: #b42318; }
+.live-fold > summary {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none;
+}
+.live-fold > summary::-webkit-details-marker { display: none; }
+.live-fold > summary::after {
+  content: ''; margin-left: auto; width: 7px; height: 7px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .15s ease;
+}
+.live-fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.live-fold > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--r-md); }
+.live-fold-body {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 0 var(--sp-3) var(--sp-3) calc(var(--sp-3) + 1.5em);
+  max-height: 40vh; overflow-y: auto;
+}
+
+/* Silent-phone alert above the map */
+.live-alert { align-items: flex-start; }
+.live-alert-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.live-alert-list { margin: 2px 0 0; padding-left: 18px; }
+.live-alert-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.live-alert-link {
+  background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer;
+}
+.live-alert-hint { font-size: var(--t-xs); opacity: .85; }
+
+@keyframes live-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-status.is-moving::before, .live-badge.is-quiet .live-dot, .live-badge.is-lost .live-dot { animation: none; }
+}
+
+/* Dark theme (same two switches the rest of the app uses) */
+:root[data-theme="dark"] .live-fold { --live-fold-bg: #3b2a0a; --live-fold-border: #7c5a12; --live-fold-ink: #fcd34d; }
+:root[data-theme="dark"] .live-fold.is-error { --live-fold-bg: #3f1514; --live-fold-border: #7f2a27; --live-fold-ink: #fca5a5; }
+:root[data-theme="dark"] .live-status.is-moving  { background: #14532d; color: #bbf7d0; }
+:root[data-theme="dark"] .live-status.is-stopped { background: #334155; color: #e2e8f0; }
+:root[data-theme="dark"] .live-status.is-silent  { background: #7f1d1d; color: #fecaca; }
+:root[data-theme="dark"] .live-badge.is-quiet { color: #fbbf24; }
+:root[data-theme="dark"] .live-badge.is-lost  { color: #f87171; }
+:root[data-theme="dark"] .live-item-warn { color: #f87171; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .live-fold { --live-fold-bg: #3b2a0a; --live-fold-border: #7c5a12; --live-fold-ink: #fcd34d; }
+  :root:not([data-theme="light"]) .live-fold.is-error { --live-fold-bg: #3f1514; --live-fold-border: #7f2a27; --live-fold-ink: #fca5a5; }
+  :root:not([data-theme="light"]) .live-status.is-moving  { background: #14532d; color: #bbf7d0; }
+  :root:not([data-theme="light"]) .live-status.is-stopped { background: #334155; color: #e2e8f0; }
+  :root:not([data-theme="light"]) .live-status.is-silent  { background: #7f1d1d; color: #fecaca; }
+  :root:not([data-theme="light"]) .live-badge.is-quiet { color: #fbbf24; }
+  :root:not([data-theme="light"]) .live-badge.is-lost  { color: #f87171; }
+  :root:not([data-theme="light"]) .live-item-warn { color: #f87171; }
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 
 const svgProps = {
@@ -144,6 +145,10 @@ export default function LoginPage() {
               <div className={`caps-hint${capsOn ? ' show' : ''}`} id="capsHint" role="status">
                 <svg className="icon" aria-hidden="true"><use href="#i-alert" /></svg> Caps Lock is on
               </div>
+            </div>
+
+            <div className="login-forgot">
+              <Link to="/forgot-password">Forgot password?</Link>
             </div>
 
             {error && (

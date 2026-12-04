@@ -33,6 +33,8 @@ import { expenseAPI, API_BASE } from '../api/client';
 const FLUSH_MIN_MS = 10_000;            // normally upload at most every 10 s…
 const FLUSH_AT_COUNT = 3;               // …or sooner once this many points are waiting
 const SAFETY_FLUSH_MS = 30_000;         // timer that retries anything left over
+const HEARTBEAT_MS = 4 * 60_000;        // a parked phone sends nothing, so say "still here" this often (Accounts flags long silences)
+const HEARTBEAT_MAX_AGE_MS = 30 * 60_000;   // ...but only while the last real fix is this recent (after that, silence is the honest answer)
 const MAX_BACKOFF_MS = 10 * 60_000;     // after failures, wait longer (up to 10 min) between tries
 const BATCH = 200;                      // server limit per request
 const DISTANCE_FILTER_M = 10;           // Android: report after the phone moved this far
@@ -84,6 +86,8 @@ const state = {
   queue: {},                 // tripId -> [{ lat, lng, accuracy, speed, at }]
   lastFixAt: 0,
   lastAcceptedAt: 0,
+  lastPoint: null,           // the newest real point (the heartbeat repeats it)
+  lastBeatAt: 0,
   lastSentAt: 0,
   lastFlushTry: 0,
   failures: 0,
@@ -247,6 +251,30 @@ function maybeFlush() {
   if (gap >= wait || (!state.failures && waiting >= FLUSH_AT_COUNT)) flushNow();
 }
 
+/* ───────────── heartbeat ─────────────
+ * The Android watcher reports only after the phone has moved ~10 m, so a parked phone is silent for hours, which looks
+ * exactly like a dead phone on the Accounts page. While tracking runs and nothing was sent for a few minutes, repeat the
+ * last known position with the current time and speed 0 ("still here, not moving"). Accounts counts it as a sign of life,
+ * but it is not movement, so it adds no distance. It stops after HEARTBEAT_MAX_AGE_MS without a real fix: if the GPS
+ * itself has gone quiet, silence is the honest thing to show.
+ */
+function heartbeat() {
+  if (!state.trips.size || !state.watcher || !state.lastPoint) return;
+  const now = Date.now();
+  if (now - Math.max(state.lastFixAt, state.lastBeatAt) < HEARTBEAT_MS) return;
+  if (now - state.lastFixAt > HEARTBEAT_MAX_AGE_MS) return;
+  state.lastBeatAt = now;
+  const beat = { ...state.lastPoint, speed: 0, at: new Date(now).toISOString() };
+  for (const id of state.trips) {
+    const list = state.queue[id] || (state.queue[id] = []);
+    list.push(beat);
+    if (list.length > MAX_QUEUE_PER_TRIP) list.splice(0, list.length - MAX_QUEUE_PER_TRIP);
+  }
+  persist();
+  emit();
+  maybeFlush();
+}
+
 /* ───────────── GPS fixes ───────────── */
 function handleFix({ lat, lng, accuracy, speed, time }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
@@ -265,6 +293,7 @@ function handleFix({ lat, lng, accuracy, speed, time }) {
     speed: Number.isFinite(speed) && speed >= 0 ? Math.round(speed * 10) / 10 : null,
     at: new Date(t).toISOString(),
   };
+  state.lastPoint = point;
   for (const id of state.trips) {
     const list = state.queue[id] || (state.queue[id] = []);
     list.push(point);
@@ -443,7 +472,7 @@ function attachGlobalListeners() {
   listenersAttached = true;
   window.addEventListener('online', () => { flushNow(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flushNow(); });
-  setInterval(maybeFlush, SAFETY_FLUSH_MS);
+  setInterval(() => { heartbeat(); maybeFlush(); }, SAFETY_FLUSH_MS);
 }
 
 /** Call when the signed-in person is known (loads any points still waiting from last time). */
@@ -484,6 +513,8 @@ export async function resetTracker() {
   state.username = null;
   state.queue = {};
   state.lastFixAt = 0;
+  state.lastPoint = null;
+  state.lastBeatAt = 0;
   state.lastSentAt = 0;
   emit();
 }
