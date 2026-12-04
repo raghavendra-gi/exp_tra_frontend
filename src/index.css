@@ -2029,7 +2029,8 @@ body.modal-open { overflow:hidden; }
 }
 
 /* Never print the floating status line */
-@media print { .track-pill { display:none !important; } }
+body:not(.modal-open) .track-pill { display:none !important; }
+
 /* ══════════════════════════════════════════════════════════════
    CENTERED PROFESSIONAL LOGIN
    ══════════════════════════════════════════════════════════════ */
@@ -3030,3 +3031,19 @@ body.modal-open { overflow:hidden; }
 .login-box .lf-arrow { width: 20px; height: 20px; transition: transform 0.2s ease; }
 .login-box .btn-primary:hover:not([disabled]) .lf-arrow { transform: translateX(4px); }
 .login-box .btn-primary.is-busy .lf-arrow { display: none; }
+
+/* ───── Forgot / reset password: reuses the sign-in card, these are the few extra pieces ───── */
+.login-forgot { display:flex; justify-content:flex-end; margin:calc(var(--sp-2) * -1) 0 var(--sp-3); }
+.login-forgot a,
+.login-alt a,
+.login-linkbtn { font-size:var(--t-sm); color:var(--accent-ink); text-decoration:none; }
+.login-forgot a:hover,
+.login-alt a:hover,
+.login-linkbtn:not([disabled]):hover { text-decoration:underline; }
+.login-alt { display:flex; justify-content:center; flex-wrap:wrap; gap:var(--sp-2) var(--sp-4); margin-top:var(--sp-4); }
+.login-linkbtn { background:none; border:0; padding:0; font-family:inherit; cursor:pointer; }
+.login-linkbtn[disabled] { color:var(--ink-3); cursor:default; }
+.login-hint { margin:calc(var(--sp-3) * -1) 0 var(--sp-3); font-size:var(--t-xs); color:var(--ink-3); }
+.login-hint-center { margin:var(--sp-4) 0 0; text-align:center; }
+.login-box .form-group input.otp-input { letter-spacing:.4em; text-align:center; font-variant-numeric:tabular-nums; font-size:20px; }
+.login-box .form-banner { margin-bottom:var(--sp-4); }

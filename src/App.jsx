@@ -3,6 +3,8 @@ import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import LoginPage from './pages/LoginPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 import ProfilePage from './pages/ProfilePage';
 import CreateEmployeePage from './pages/CreateEmployeePage';
@@ -67,6 +69,10 @@ function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/login" element={user ? <Navigate to={home} replace /> : <LoginPage />} />
+
+        {/* Forgot password: public, also reached from the link in the reset e-mail (#/reset-password?token=…). */}
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route path="/dashboard" element={user?.role === 'clerk' ? <DashboardPage /> : <Navigate to={home} replace />} />
         <Route path="/accounts-dashboard" element={user?.role === 'accounts' ? <AccountsDashboardPage /> : <Navigate to={home} replace />} />
