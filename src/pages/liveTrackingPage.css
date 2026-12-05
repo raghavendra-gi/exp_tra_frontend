@@ -44,7 +44,8 @@
 .live-near { overflow-wrap: anywhere; }
 
 /* "Show N more" inside the alert, and the calm list of trips that were probably never ended */
-.live-alert-more summary, .live-inactive summary { cursor: pointer; font-weight: 600; }
+.live-alert-more summary { cursor: pointer; font-weight: 600; }
+.live-inactive > summary { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; list-style: none; font-weight: 600; }
 .live-alert-more { margin-top: 2px; }
 .live-inactive {
   margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3);
@@ -65,13 +66,13 @@
   display: flex; align-items: center; gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3); cursor: pointer; list-style: none;
 }
-.live-fold > summary::-webkit-details-marker { display: none; }
-.live-fold > summary::after {
+.live-fold > summary::-webkit-details-marker, .live-inactive > summary::-webkit-details-marker { display: none; }
+.live-fold > summary::after, .live-inactive > summary::after {
   content: ''; margin-left: auto; width: 7px; height: 7px;
   border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
   transform: translateY(-2px) rotate(45deg); transition: transform .15s ease;
 }
-.live-fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.live-fold[open] > summary::after, .live-inactive[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .live-fold > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--r-md); }
 .live-fold-body {
   display: flex; flex-direction: column; gap: 4px;
@@ -114,3 +115,14 @@
   :root:not([data-theme="light"]) .live-badge.is-lost  { color: #f87171; }
   :root:not([data-theme="light"]) .live-item-warn { color: #f87171; }
 }
+
+/* Search + status filters (replace the "Show on map" drop-down, which cannot cope with hundreds of trips) */
+.live-filter { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.live-search { margin: 0; }
+.live-chips { gap: 6px; }
+.live-chip { height: 30px; padding: 0 var(--sp-3); display: inline-flex; align-items: center; gap: 6px; }
+.live-chip-count { font-size: var(--t-xs); font-variant-numeric: tabular-nums; opacity: .7; }
+.live-chip[aria-pressed="true"] .live-chip-count { opacity: 1; }
+.live-filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+.live-list-empty { padding: var(--sp-3); color: var(--ink-2); font-size: var(--t-sm); }
+.live-list-more { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-2); }

@@ -38,12 +38,27 @@ import './liveTrackingPage.css';
  *
  * Address: the position of every trip is also shown in words ("Near Kakaraparthi Vari St, Satyanarayana Puram").
  *
+ * Many trips: there is no drop-down list of every trip (useless with hundreds). Instead a search box (employee, trip number or
+ * place; Enter opens the first match) and status filters (All / Moving / Stopped / Quiet / Inactive) narrow the list on the right
+ * AND the pins on the map. The list shows 25 cards at a time with "Show more"; the map draws at most 500 pins (the most
+ * recently updated); the alert lists show the first 50 and point to the matching filter for the rest.
+ *
  * The cards on the right are compact (name, trip, last update, status). Click one to open it: it then shows everything
  * (route start, start time, reason for silence, address, accuracy, points). Click it again to close it.
  */
 
 const POLL_MS = 8_000;
 const FRESH_S = 5 * 60;            // newer than this = green
+const PAGE_SIZE = 25;              // cards shown in the list before "Show more"
+const MAP_PIN_LIMIT = 500;         // most pins drawn at once (the most recently updated); search/filter to narrow down
+const ALERT_LIST_MAX = 50;         // trips named inside the alert lines before "…and N more"
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'moving', label: 'Moving' },
+  { key: 'stopped', label: 'Stopped' },
+  { key: 'quiet', label: 'Quiet' },
+  { key: 'inactive', label: 'Inactive' },
+];
 const MAX_FIT_ZOOM = 18;            // a short route must not zoom the map in to a single building
 const HEADING_MIN_M = 8;             // points closer than this give a random direction (GPS jitter)
 const CIRCLE_MAX_M = 30;             // the accuracy circle on the map is never drawn wider than this (the real accuracy still shows in the details)
@@ -108,6 +123,9 @@ export default function LiveTrackingPage() {
   const [mapState, setMapState] = useState('loading');          // loading | ready | unavailable
   const [keyRejected, setKeyRejected] = useState(() => mapsAuthFailed());   // Google refused the key for this app's address
   const [follow, setFollow] = useState(true);                  // keep the picked person's pin in view
+  const [query, setQuery] = useState('');                       // search box
+  const [filter, setFilter] = useState('all');                  // all | moving | stopped | quiet | inactive
+  const [shown, setShown] = useState(PAGE_SIZE);                // cards in the list (grows with "Show more")
   const [, setTick] = useState(0);
 
   const mapDivRef = useRef(null);
@@ -177,6 +195,31 @@ export default function LiveTrackingPage() {
   const selectedMove = selected ? movementFor(selected) : null;
   const arrowOn = heading != null && selectedMove?.state === 'moving' && selectedHealth?.level === 'ok';   // arrow only while really moving
   const inactiveKey = trips.filter((t) => healthOf(t).level === 'inactive').map((t) => t.expense_id).join(',');   // silent for hours: pin is faded
+
+  // Search + filter: decides which trips the list on the right and the pins on the map show.
+  const statusById = new Map(trips.map((t) => {
+    const h = healthOf(t);
+    const mv = h.level === 'ok' ? movementFor(t).state : '';
+    return [t.expense_id, h.level === 'inactive' ? 'inactive' : h.level !== 'ok' ? 'quiet' : mv === 'moving' ? 'moving' : mv === 'stopped' ? 'stopped' : 'other'];
+  }));
+  const counts = { all: trips.length, moving: 0, stopped: 0, quiet: 0, inactive: 0 };
+  statusById.forEach((st) => { if (counts[st] !== undefined) counts[st] += 1; });
+  const needle = query.trim().toLowerCase().replace(/^#/, '');
+  const matchesSearch = (t) => !needle
+    || String(t.expense_id).includes(needle)
+    || (t.employee_name || '').toLowerCase().includes(needle)
+    || (t.from || '').toLowerCase().includes(needle);
+  const orderedTrips = [...trips].sort((a, b) => Number(statusById.get(a.expense_id) === 'inactive') - Number(statusById.get(b.expense_id) === 'inactive'));   // inactive trips last
+  const filteredTrips = orderedTrips.filter((t) => matchesSearch(t) && (filter === 'all' || statusById.get(t.expense_id) === filter));
+  const selIdx = selectedId ? filteredTrips.findIndex((t) => t.expense_id === selectedId) : -1;
+  const visibleTrips = filteredTrips.slice(0, Math.max(shown, selIdx + 1));                // the picked trip is always in the visible part
+  const pinnable = filteredTrips.filter((t) => t.last);
+  const pinsCapped = !selected && pinnable.length > MAP_PIN_LIMIT;
+  const mapTripsNow = selected
+    ? (selected.last ? [selected] : [])
+    : pinsCapped ? [...pinnable].sort((a, b) => a.last.age_seconds - b.last.age_seconds).slice(0, MAP_PIN_LIMIT) : pinnable;
+  const mapKey = mapTripsNow.map((t) => t.expense_id).join(',');
+  const mapTrips = useMemo(() => mapTripsNow, [trips, mapKey]);                            // eslint-disable-line react-hooks/exhaustive-deps
 
   const addrItems = useMemo(
     () => trips.filter((t) => t.last).map((t) => ({ id: t.expense_id, lat: t.last.lat, lng: t.last.lng })),
@@ -250,7 +293,7 @@ export default function LiveTrackingPage() {
   const fitAll = useCallback(() => {
     const m = mapRef.current;
     if (!m) return;
-    const withPoint = trips.filter((t) => t.last);
+    const withPoint = mapTrips;                       // the pins that are drawn (after search / filter)
     if (!withPoint.length) return;
     if (withPoint.length === 1) {
       m.map.setCenter({ lat: withPoint[0].last.lat, lng: withPoint[0].last.lng });
@@ -260,7 +303,7 @@ export default function LiveTrackingPage() {
     const b = new m.Bounds();
     withPoint.forEach((t) => b.extend({ lat: t.last.lat, lng: t.last.lng }));
     m.map.fitBounds(b, 60);
-  }, [trips]);
+  }, [mapTrips]);
 
   // Fit the map to a route, but never zoom in further than a street (a 2-point route would otherwise fill the screen).
   const fitRoute = useCallback((points) => {
@@ -281,7 +324,7 @@ export default function LiveTrackingPage() {
     if (mapState !== 'ready' || !m) return;
     const markers = markersRef.current;
     const live = new Set();
-    for (const t of trips) {
+    for (const t of mapTrips) {
       if (!t.last) continue;
       if (selectedId && t.expense_id !== selectedId) continue;
       live.add(t.expense_id);
@@ -314,7 +357,12 @@ export default function LiveTrackingPage() {
       if (!live.has(id)) { marker.setMap(null); markers.delete(id); }
     }
     if (!fittedRef.current && live.size) { fittedRef.current = true; fitAll(); }
-  }, [trips, selectedId, mapState, fitAll, heading, arrowOn, inactiveKey]);
+  }, [mapTrips, selectedId, mapState, fitAll, heading, arrowOn, inactiveKey]);
+
+  // Searching or filtering changes which pins are drawn: bring them all into view.
+  useEffect(() => {
+    if (mapState === 'ready' && !selectedId) fitAll();
+  }, [filter, needle, mapState]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Accuracy circle around the picked user's current position.
   useEffect(() => {
@@ -388,8 +436,19 @@ export default function LiveTrackingPage() {
   const quietTrips = classified.filter((x) => ['warn', 'lost', 'never'].includes(x.h.level)).sort(bySilence);
   const inactiveTrips = classified.filter((x) => x.h.level === 'inactive').sort(bySilence);
   const anyLost = quietTrips.some((x) => x.h.level === 'lost' || x.h.level === 'never');
-  const inactiveIds = new Set(inactiveTrips.map((x) => x.t.expense_id));
-  const orderedTrips = [...trips].sort((a, b) => Number(inactiveIds.has(a.expense_id)) - Number(inactiveIds.has(b.expense_id)));   // inactive trips last
+  const overflowNote = (total, filterKey) => (total > ALERT_LIST_MAX ? (
+    <li key="more">
+      …and {total - ALERT_LIST_MAX} more.{' '}
+      <button type="button" className="live-alert-link" onClick={() => { setFilter(filterKey); setQuery(''); setShown(PAGE_SIZE); }}>
+        Show them in the list
+      </button>
+    </li>
+  ) : null);
+  const onSearchKey = (e) => {
+    if (e.key === 'Enter' && filteredTrips[0]) { e.preventDefault(); setSelectedId(filteredTrips[0].expense_id); }
+    if (e.key === 'Escape') { setQuery(''); setShown(PAGE_SIZE); }
+  };
+  const clearFilters = () => { setQuery(''); setFilter('all'); setShown(PAGE_SIZE); };
   const renderQuiet = ({ t, h }) => (
     <li key={t.expense_id}>
       <button type="button" className="live-alert-link" onClick={() => setSelectedId(t.expense_id)}>
@@ -443,7 +502,7 @@ export default function LiveTrackingPage() {
             <strong>{quietTrips.length === 1 ? '1 trip has gone quiet' : `${quietTrips.length} trips have gone quiet`}</strong>
           </summary>
           <div className="live-fold-body">
-            <ul className="live-alert-list">{quietTrips.map(renderQuiet)}</ul>
+            <ul className="live-alert-list">{quietTrips.slice(0, ALERT_LIST_MAX).map(renderQuiet)}{overflowNote(quietTrips.length, 'quiet')}</ul>
             <span className="live-alert-hint">
               The phone may be switched off, without signal, short of battery, or the employee closed the app or stopped tracking.
               Call the employee to check.
@@ -458,7 +517,7 @@ export default function LiveTrackingPage() {
             {inactiveTrips.length === 1 ? '1 trip has' : `${inactiveTrips.length} trips have`} been silent for {durationText(SILENCE.inactiveS)} or more
             {' — '}probably not ended
           </summary>
-          <ul className="live-alert-list">{inactiveTrips.map(renderQuiet)}</ul>
+          <ul className="live-alert-list">{inactiveTrips.slice(0, ALERT_LIST_MAX).map(renderQuiet)}{overflowNote(inactiveTrips.length, 'inactive')}</ul>
           <p className="live-note">
             These are most likely trips the employee forgot to end. Ask them to tap End trip (the trip then leaves this page),
             or check whether the phone is switched off. If the phone sends a location again, the trip returns to the normal list by itself.
@@ -479,16 +538,44 @@ export default function LiveTrackingPage() {
       <div className="live-grid" hidden={empty}>
           <div className="live-map-col">
             <div className="live-toolbar">
-              <div className="form-group live-picker">
-                <label htmlFor="live-user">Show on map</label>
-                <select id="live-user" value={selectedId ?? ''} onChange={(e) => (e.target.value ? setSelectedId(Number(e.target.value)) : showAll())}>
-                  <option value="">All trips ({trips.length})</option>
-                  {orderedTrips.map((t) => (
-                    <option key={t.expense_id} value={t.expense_id}>
-                      {t.employee_name} · #{t.expense_id}{t.last ? '' : ' (no location yet)'}
-                    </option>
+              <div className="live-filter">
+                <div className="form-group live-search">
+                  <label htmlFor="live-search" className="sr-only">Find a trip</label>
+                  <span className="input-affix">
+                    <svg className="icon affix" aria-hidden="true"><use href="#i-search" /></svg>
+                    <input
+                      id="live-search"
+                      type="search"
+                      value={query}
+                      placeholder="Find an employee, trip number or place…"
+                      autoComplete="off"
+                      onChange={(e) => { setQuery(e.target.value); setShown(PAGE_SIZE); }}
+                      onKeyDown={onSearchKey}
+                    />
+                  </span>
+                </div>
+                <div className="chip-row live-chips" role="group" aria-label="Filter trips by status">
+                  {FILTERS.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      className="chip live-chip"
+                      aria-pressed={filter === f.key}
+                      onClick={() => { setFilter(f.key); setShown(PAGE_SIZE); }}
+                    >
+                      {f.label} <span className="live-chip-count">{counts[f.key]}</span>
+                    </button>
                   ))}
-                </select>
+                </div>
+                {(needle || filter !== 'all' || pinsCapped) && (
+                  <p className="live-note live-filter-summary" role="status">
+                    {filteredTrips.length} of {trips.length} {trips.length === 1 ? 'trip' : 'trips'}
+                    {pinsCapped ? ` · the map shows the ${MAP_PIN_LIMIT} most recently updated` : ''}
+                    {(needle || filter !== 'all') && (
+                      <button type="button" className="live-alert-link" onClick={clearFilters}>Clear</button>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
             <div className="live-map" ref={mapDivRef} hidden={mapState === 'unavailable'} />
@@ -574,7 +661,7 @@ export default function LiveTrackingPage() {
 
           <ul className="live-list" aria-label="Trips in progress">
             {loading && <li className="live-item is-loading"><span className="skeleton" style={{ width: '60%' }} /></li>}
-            {orderedTrips.map((t) => {
+            {visibleTrips.map((t) => {
               const h = healthOf(t);
               const mv = movementFor(t);
               const f = freshness(t, extra, h);
@@ -636,6 +723,20 @@ export default function LiveTrackingPage() {
                 </li>
               );
             })}
+            {!loading && trips.length > 0 && filteredTrips.length === 0 && (
+              <li className="live-list-empty">
+                No trips match{needle ? ` “${query.trim()}”` : ''}{filter !== 'all' ? ` in “${FILTERS.find((f) => f.key === filter).label}”` : ''}.{' '}
+                <button type="button" className="live-alert-link" onClick={clearFilters}>Clear search and filters</button>
+              </li>
+            )}
+            {filteredTrips.length > visibleTrips.length && (
+              <li className="live-list-more">
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+                  Show {Math.min(PAGE_SIZE, filteredTrips.length - visibleTrips.length)} more
+                </button>
+                <span className="live-note" style={{ margin: 0 }}>{filteredTrips.length - visibleTrips.length} not shown</span>
+              </li>
+            )}
           </ul>
       </div>
 

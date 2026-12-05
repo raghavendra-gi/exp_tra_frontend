@@ -5,7 +5,8 @@ import { useToast } from '../context/ToastContext';
 import ExpenseDetailModal from '../components/ExpenseDetailModal';
 import PromptModal from '../components/PromptModal';
 import ConfirmModal from '../components/ConfirmModal';
-import { formatMoney } from '../utils/format';
+import { useAuth } from '../AuthContext';
+import { formatMoney, isApproverRole, expenseNo } from '../utils/format';
 
 /*
  * Everything that happens after "View", "Approve", "Reject", "Edit", "Delete"…
@@ -20,6 +21,7 @@ import { formatMoney } from '../utils/format';
 export function useExpenseActions({ upsert, remove, reload }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [selected, setSelected] = useState(null);
   const [prompt, setPrompt] = useState(null);
@@ -163,7 +165,7 @@ export function useExpenseActions({ upsert, remove, reload }) {
 
       <ConfirmModal
         isOpen={!!confirmDelete}
-        title={`Delete request #${confirmDelete?.id}?`}
+        title={`Delete request #${expenseNo(confirmDelete, isApproverRole(user))}?`}
         body={`This removes the ${confirmDelete?.type} expense and its attachments. It cannot be undone.`}
         okLabel="Delete"
         okClass="btn-danger"

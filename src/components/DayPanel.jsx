@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { dayLong, todayKey } from '../utils/dates';
-import { formatMoney, statusBadgeClass, statusIcon } from '../utils/format';
+import { formatMoney, statusBadgeClass, statusIcon, expenseNo } from '../utils/format';
 import TypeIcon from './TypeIcon';
 
 /*
@@ -33,7 +33,7 @@ function DayPanel({ dayKey, items, isApprover, onView, onAction, onAdd }) {
                 <button type="button" className="day-item-main" onClick={() => onView(e)}>
                   <TypeIcon type={e.type} />
                   <span className="day-item-text">
-                    <span className="day-item-title">{e.type} <span className="row-id">#{e.id}</span></span>
+                    <span className="day-item-title">{e.type} <span className="row-id">#{expenseNo(e, isApprover)}</span></span>
                     <span className="day-item-sub">
                       {isApprover ? (e.employee_name || 'Unknown') : (Array.isArray(e.data?.items) ? e.data.items.join(', ') : (e.data?.remarks || ''))}
                     </span>

@@ -72,5 +72,12 @@ export function statusIcon(status) {
 // Accounts, the Operational Head and the Chairman approve. Clerks file bills like employees.
 export const isApproverRole = (user) => ['accounts', 'op_head', 'chairman'].includes(user?.role);
 
+/**
+ * The number printed for a request. An employee sees their OWN running number (1, 2, 3 ...) so a list never
+ * reads #104, #103, #100 with the gaps left by other people's requests. Approvers see the shared ID, the
+ * same everywhere. `emp_no` comes from the server; a row without it (an old cached copy) shows the ID.
+ */
+export const expenseNo = (expense, isApprover) => (!isApprover && expense?.emp_no ? expense.emp_no : expense?.id);
+
 // The Chairman verifies bills but has no access to location data.
 export const canSeeLocations = (user) => isApproverRole(user) && user?.role !== 'chairman';
