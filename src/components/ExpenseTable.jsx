@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
-import { formatMoney, formatDate, formatDateTimeParts, statusBadgeClass, statusIcon } from '../utils/format';
+import { formatMoney, formatDate, formatDateTimeParts, statusBadgeClass, statusIcon, expenseNo } from '../utils/format';
 import TypeIcon from './TypeIcon';
 
 /*
@@ -16,6 +16,7 @@ const ExpenseRow = memo(function ExpenseRow({
   e, showEmployee, selectable, selected, onToggle, onView, onAction, showQuickDecide,
 }) {
   const config = EXPENSE_TYPES[e.type];
+  const no = expenseNo(e, showEmployee);              // showEmployee is true only for approvers
   const submitted = formatDateTimeParts(e.submitted_date || e.created_date);
   const expenseDate = e.data?.[config?.dateField || 'date'];
   const hasAmount = e.data?.amount !== undefined && e.data?.amount !== '' && e.data?.amount !== null;
@@ -28,11 +29,11 @@ const ExpenseRow = memo(function ExpenseRow({
             type="checkbox"
             checked={selected}
             onChange={(ev) => onToggle(e.id, ev.target.checked)}
-            aria-label={`Select request ${e.id}`}
+            aria-label={`Select request ${no}`}
           />
         </td>
       )}
-      <td className="c-id"><span className="row-id">#{e.id}</span></td>
+      <td className="c-id"><span className="row-id">#{no}</span></td>
       {showEmployee && (
         <td className="c-emp">
           <span className="person">
@@ -107,7 +108,7 @@ export default function ExpenseTable({
                 ) : <span className="sr-only">Select</span>}
               </th>
             )}
-            <th scope="col">ID</th>
+            <th scope="col">{isApprover ? 'ID' : 'No.'}</th>
             {isApprover && <th scope="col">Employee</th>}
             <th scope="col">Type</th>
             <th scope="col" className="num">Amount</th>

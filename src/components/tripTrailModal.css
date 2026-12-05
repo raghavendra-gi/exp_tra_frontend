@@ -1,0 +1,45 @@
+/* Travelled-route popup (TripTrailModal.jsx). Uses the app's own colour tokens, so light and dark themes both work. */
+
+.trail-intro { margin: 0 0 var(--sp-3); }
+.trail-stats { margin-bottom: var(--sp-3); }
+.trail-stats .field-hint { margin-top: 2px; }
+
+.trail-claim { margin: 0 0 var(--sp-3); display: flex; align-items: flex-start; gap: var(--sp-2); }
+.trail-claim .icon { flex: none; margin-top: 2px; }
+
+.trail-empty {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--sp-3); margin-bottom: var(--sp-3);
+  background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+  color: var(--ink-2); font-size: var(--t-sm);
+}
+
+.trail-map { height: 360px; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+
+/* map key */
+.trail-legend {
+  display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4);
+  list-style: none; margin: var(--sp-2) 0 0; padding: 0;
+  font-size: var(--t-xs); color: var(--ink-3);
+}
+.trail-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.trail-swatch { display: inline-flex; align-items: center; justify-content: center; }
+.trail-swatch.is-line { width: 22px; height: 0; border-top: 4px solid #2563eb; border-radius: 2px; }
+.trail-swatch.is-dash { width: 22px; height: 0; border-top: 3px dashed #d97706; }
+.trail-swatch.is-stop, .trail-swatch.is-pin {
+  width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+}
+.trail-swatch.is-stop { background: #d97706; }
+.trail-swatch.is-pin { background: #dc2626; }
+
+/* stops and gaps lists */
+.trail-section { margin-top: var(--sp-3); }
+.trail-section h3 { margin: 0 0 var(--sp-1); font-size: var(--t-sm); color: var(--ink-2); }
+.trail-list { list-style: none; margin: 0; padding: 0; }
+.trail-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-2) 0; border-top: 1px solid var(--border); font-size: var(--t-sm);
+}
+.trail-list li:first-child { border-top: 0; }
+.trail-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.trail-notes { margin: var(--sp-3) 0 0; }

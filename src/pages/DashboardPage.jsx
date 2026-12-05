@@ -9,7 +9,7 @@ import ExpenseTable, { EmptyState } from '../components/ExpenseTable';
 import { useExpenses } from '../hooks/useExpenses';
 import { useExpenseActions } from '../hooks/useExpenseActions';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
-import { formatMoney, formatDate, isApproverRole } from '../utils/format';
+import { formatMoney, formatDate, isApproverRole, expenseNo } from '../utils/format';
 import { approvedBillsFor } from '../utils/approvedBills';
 import Modal from '../components/Modal';
 import '../components/billsTable.css';
@@ -674,7 +674,7 @@ export default function DashboardPage() {
                   <tbody>
                     {approvedModal.rows.map((e) => (
                       <tr key={e.id} onClick={() => actions.openDetail(e)}>
-                        <td>#{e.id}</td>
+                        <td>#{expenseNo(e, isApprover)}</td>
                         {isApprover && <td>{e.employee_name || 'Unknown'}</td>}
                         <td><span className="bills-type"><TypeIcon type={e.type} size="sm" />{e.type}</span></td>
                         <td className="bills-date">{formatDate(expenseDateKey(e))}</td>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../AuthContext';
 import { expenseAPI } from '../api/client';
-import { isApproverRole } from '../utils/format';
+import { isApproverRole, expenseNo } from '../utils/format';
 import { readCache, subscribeCache } from '../utils/expenseCache';
 import {
   configureTracker, syncTracking, resetTracker, openLocationSettings, isNativeApp,
@@ -187,7 +187,7 @@ export default function TripTracker() {
     const first = offTrips[0];
     pill = {
       tone: 'off',
-      text: offTrips.length === 1 ? `Live tracking is off for trip #${first.id}.` : `Live tracking is off for ${offTrips.length} trips.`,
+      text: offTrips.length === 1 ? `Live tracking is off for trip #${expenseNo(first, false)}.` : `Live tracking is off for ${offTrips.length} trips.`,
       action: (
         <button type="button" className="track-pill-btn" onClick={() => askTrackingConsent(first.id)}>Turn on</button>
       ),

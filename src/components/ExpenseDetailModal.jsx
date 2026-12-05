@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { expenseAPI } from '../api/client';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
 import Modal from './Modal';
-import { formatDate, formatDateTime, formatMoney, statusBadgeClass, statusIcon, isApproverRole, canSeeLocations } from '../utils/format';
+import { formatDate, formatDateTime, formatMoney, statusBadgeClass, statusIcon, isApproverRole, canSeeLocations, expenseNo } from '../utils/format';
 import TypeIcon from './TypeIcon';
 import CapturedLocations from './CapturedLocations';
 
@@ -210,7 +210,7 @@ export default function ExpenseDetailModal({ expense: listExpense, onClose, onAc
   const needsFull = { disabled: !ready, title: ready ? undefined : 'Loading…' };
 
   return (
-    <Modal isOpen onClose={onClose} title={`${expense.type} #${expense.id}`} size="lg" headerRight={headerButtons}>
+    <Modal isOpen onClose={onClose} title={`${expense.type} #${expenseNo(expense, isApprover)}`} size="lg" headerRight={headerButtons}>
       <div className="modal-banner">
         <div className="banner-main">
           <div className="banner-title-row">
@@ -220,6 +220,9 @@ export default function ExpenseDetailModal({ expense: listExpense, onClose, onAc
           <div className="banner-sub">
             Submitted by {expense.employee_name} on {formatDateTime(expense.submitted_date || expense.created_date)}
           </div>
+          {!isApprover && expense.emp_no && expense.emp_no !== expense.id && (
+            <div className="banner-sub">Reference ID #{expense.id}: the number Accounts sees</div>
+          )}
         </div>
         <div className="banner-center">
           {config.fields.some((f) => f.key === 'amount') && (

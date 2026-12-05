@@ -9,6 +9,7 @@ import { fileToDataUrl, compressImage, newFileId } from '../utils/fileUtils';
 import { invalidateExpenses } from '../hooks/useExpenses';
 import { askTrackingConsent } from '../utils/tracker';
 import { todayKey } from '../utils/dates';
+import { expenseNo } from '../utils/format';
 import TypeIcon from '../components/TypeIcon';
 
 /**
@@ -247,7 +248,7 @@ function ExpenseForm() {
     : resubmitMode
       ? 'Fix what was flagged and send it again'
       : isEditing
-        ? `Request #${editingExpense.id}`
+        ? `Request #${expenseNo(editingExpense, false)}`      // only employees and clerks file and edit
         : 'Fill in the details and attach the bill';
 
   // ── Regional Trip summary card (stage 2 only) ──
