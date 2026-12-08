@@ -34,15 +34,15 @@ export const ArrowIcon = () => (
   <svg className="lf-arrow" {...svgProps} strokeWidth={2}><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );
 
-/** The card every sign-in style screen sits in: logo, title and one line of explanation. */
+/** The card the forgot / reset screens sit in: logo, title and an optional line of explanation (compact spacing). */
 export function AuthShell({ label, title, subtitle, children }) {
   return (
     <section className="page active" aria-label={label}>
       <div className="login-wrap">
-        <div className="login-box">
+        <div className="login-box is-compact">
           <img className="login-logo" src="/login-logo.png" alt="" width="72" height="72" decoding="async" />
-          <h1>{title}</h1>
-          <p className="login-sub">{subtitle}</p>
+          <h1 className={subtitle ? undefined : 'login-title-only'}>{title}</h1>
+          {subtitle && <p className="login-sub">{subtitle}</p>}
           {children}
         </div>
       </div>
