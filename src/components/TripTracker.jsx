@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../AuthContext';
 import { expenseAPI } from '../api/client';
-import { isApproverRole, expenseNo } from '../utils/format';
+import { isApproverRole } from '../utils/format';
 import { readCache, subscribeCache } from '../utils/expenseCache';
 import {
   configureTracker, syncTracking, resetTracker, openLocationSettings, isNativeApp,
@@ -17,6 +17,8 @@ import Modal from './Modal';
  *  • The question "Share your live location?" is asked ONCE PER TRIP, right after the person submits a new trip
  *    to Accounts (the trip form calls askTrackingConsent). It is never asked at sign-in.
  *  • The answer is saved on the server (POST /tracking/consent): Accounts only see trips that were allowed.
+ *  • ONE trip is tracked at a time (the one the person answered for last): a phone is in one place, so an older trip that
+ *    was never ended must not receive a copy of every point. The server enforces the same rule and says which trip it is.
  *  • A trip is tracked on this device when the server says "allowed" AND this device is the one that said yes.
  *    The Android app counts as having said yes for any trip the person already allowed (e.g. on a computer), because
  *    the phone is the device that actually travels. A browser has to be switched on with "Turn on".
@@ -112,7 +114,9 @@ export default function TripTracker() {
       const here = t.tracking === true && (mine === 'granted' || (mine === null && (legacy || inApp)));
       (here ? on : off).push(t);
     }
-    return { trackedIds: on.map((t) => t.id), offTrips: off };
+    // One trip at a time: if several qualify (data from before the rule), only the newest is tracked.
+    const current = on.reduce((a, b) => (b.id > a.id ? b : a), on[0]);
+    return { trackedIds: current ? [current.id] : [], offTrips: off };
     // `answered` is not read inside, but it changes after this device records an answer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trips, username, legacy, inApp, answered]);
@@ -179,7 +183,8 @@ export default function TripTracker() {
         ? 'Tracking stops when you lock the screen or switch apps. Install and open the Expense Tracker app to keep tracking in the background.'
         : (snap.message || 'Tracking works only while the app stays open.');
     } else {
-      text = snap.lastFixAt ? `Live tracking on · last location ${ago(snap.lastFixAt)}` : 'Live tracking on · finding your location…';
+      const which = `trip #${trackedIds[0]}`;
+      text = snap.lastFixAt ? `Live tracking on for ${which} · last location ${ago(snap.lastFixAt)}` : `Live tracking on for ${which} · finding your location…`;
       if (snap.pending > 0) text += ` · ${snap.pending} waiting to send`;
     }
     pill = { tone, text, action };
@@ -187,7 +192,7 @@ export default function TripTracker() {
     const first = offTrips[0];
     pill = {
       tone: 'off',
-      text: offTrips.length === 1 ? `Live tracking is off for trip #${expenseNo(first, false)}.` : `Live tracking is off for ${offTrips.length} trips.`,
+      text: offTrips.length === 1 ? `Live tracking is off for trip #${first.id}.` : `Live tracking is off for ${offTrips.length} trips.`,
       action: (
         <button type="button" className="track-pill-btn" onClick={() => askTrackingConsent(first.id)}>Turn on</button>
       ),

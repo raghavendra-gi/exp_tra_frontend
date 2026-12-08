@@ -2432,7 +2432,7 @@ body:not(.modal-open) .track-pill { display:none !important; }
   box-shadow: 
     0 30px 60px -15px rgba(0, 0, 0, 0.3),
     inset 0 0 0 1px rgba(255, 255, 255, 0.5);
-  padding: 40px 32px;
+  padding: 23px 33px;
   animation: slideUpFade 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -3047,3 +3047,19 @@ body:not(.modal-open) .track-pill { display:none !important; }
 .login-hint-center { margin:var(--sp-4) 0 0; text-align:center; }
 .login-box .form-group input.otp-input { letter-spacing:.4em; text-align:center; font-variant-numeric:tabular-nums; font-size:20px; }
 .login-box .form-banner { margin-bottom:var(--sp-4); }
+
+/* PASTE THIS AT THE VERY END OF src/index.css (after the last rule) */
+/* ───── Forgot / reset password: tighter spacing (the sign-in page keeps its roomier layout) ───── */
+.login-box.is-compact { padding:28px 24px 20px; }
+.login-box.is-compact .login-logo { width:64px; height:64px; padding:10px; margin:0 auto 8px; }
+.login-box.is-compact .login-sub { margin:4px 0 16px; }
+.login-box.is-compact h1.login-title-only { margin-bottom:16px; }
+.login-box.is-compact .form-group { margin-bottom:12px; }
+.login-box.is-compact .form-group label,
+:root[data-theme="dark"] .login-box.is-compact .form-group label { margin-bottom:6px; }
+.login-box.is-compact .login-hint { margin:-6px 0 12px; }
+.login-box.is-compact .form-banner { margin:0 0 12px; padding:8px 12px; }
+.login-box.is-compact .btn-primary { margin-top:4px; }
+.login-box.is-compact .login-slow { margin-top:8px; }
+.login-box.is-compact .login-alt { margin-top:12px; }
+.login-box.is-compact .login-hint-center { margin:12px 0 0; }

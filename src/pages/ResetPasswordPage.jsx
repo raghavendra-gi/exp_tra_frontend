@@ -102,13 +102,8 @@ export default function ResetPasswordPage() {
     <AuthShell
       label="Reset password"
       title={viaLink ? 'Choose a new password' : 'Enter your code'}
-      subtitle={viaLink
-        ? 'Pick a new password for your account.'
-        : 'Type the 6-digit code from the e-mail, then choose a new password.'}
     >
       <form onSubmit={submit} noValidate>
-        {notice && <Banner kind="info">{notice}</Banner>}
-
         {!viaLink && (
           <>
             <div className="form-group">
@@ -153,6 +148,9 @@ export default function ResetPasswordPage() {
                 />
               </div>
             </div>
+
+            {/* "code sent / works for 15 minutes": right under the box it is about */}
+            {notice && <Banner kind="info">{notice}</Banner>}
           </>
         )}
 

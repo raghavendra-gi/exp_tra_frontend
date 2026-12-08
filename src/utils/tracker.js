@@ -491,7 +491,10 @@ export function configureTracker(username) {
  * Empty array = stop tracking (after uploading what is left).
  */
 export async function syncTracking(tripIds) {
-  const next = new Set((tripIds || []).map(Number).filter(Number.isFinite));
+  // ONE trip at a time. A phone is in one place, so every point belongs to a single trip: the newest one asked for.
+  // (Sending each point to every trip made old trips that were never ended show a copy of the new trip's route.)
+  const wanted = (tripIds || []).map(Number).filter(Number.isFinite);
+  const next = new Set(wanted.length ? [Math.max(...wanted)] : []);
   const same = next.size === state.trips.size && [...next].every((id) => state.trips.has(id));
   state.trips = next;
   if (next.size === 0) {

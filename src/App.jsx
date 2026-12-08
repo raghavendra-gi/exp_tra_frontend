@@ -14,6 +14,7 @@ import OpHeadDashboardPage from './pages/OpHeadDashboardPage';
 import AccountsDashboardPage from './pages/AccountsDashboardPage';
 import { isApproverRole, canSeeLocations } from './utils/format';      // add canSeeLocations
 import TripTracker from './components/TripTracker';
+import ErrorBoundary from './components/ErrorBoundary';
 import ChairmanDashboardPage from './pages/ChairmanDashboardPage';     // new import
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
@@ -110,7 +111,9 @@ function App() {
     <HashRouter>
       <ToastProvider>
         <AuthProvider>
-          <AppRoutes />
+          <ErrorBoundary>
+            <AppRoutes />
+          </ErrorBoundary>
           <TripTracker />
         </AuthProvider>
       </ToastProvider>
