@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { EmptyState } from '../components/ExpenseTable';
 import { expenseAPI } from '../api/client';
+import { useToast } from '../context/ToastContext';
 import { loadGoogleMaps, mapsAuthFailed } from '../utils/mapsLoader';
 import { formatAccuracy, mapUrl } from '../utils/geo';
 import { formatDateTime } from '../utils/format';
@@ -113,6 +114,9 @@ export default function LiveTrackingPage() {
   const [fetchedAt, setFetchedAt] = useState(Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const toast = useToast();
+  const [refreshing, setRefreshing] = useState(false);            // Refresh button is busy
+  const [refitNonce, setRefitNonce] = useState(0);              // bump to put the map back to its fitted view (after Refresh)
   const [params, setParams] = useSearchParams();
   const selectedId = Number(params.get('trip')) || null;        // the picked trip lives in the address
   const setSelectedId = useCallback(
@@ -145,15 +149,40 @@ export default function LiveTrackingPage() {
       setNotSharing(res?.not_sharing || 0);
       setFetchedAt(Date.now());
       setError('');
+      return true;
     } catch (err) {
       const msg = err?.message || '';
       setError(/^not found$/i.test(msg)
         ? 'The server does not have live tracking yet. Update and restart (redeploy) the backend, then press Refresh.'
         : (msg || 'Could not load live trips.'));
+      return false;
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // Refresh button: ask the server now, re-fetch the picked trip's route, put the map back to its fitted view
+  // (all pins, or the whole route of the picked trip) and show that something happened.
+  const refresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const [ok, route] = await Promise.all([
+        load(),
+        selectedId ? expenseAPI(`/tracking/trips/${selectedId}/path`).catch(() => null) : null,
+        new Promise((r) => setTimeout(r, 600)),                 // min. 600 ms so the spinner is visible
+      ]);
+      if (route) setPath(route);
+      followRef.current = true;
+      setFollow(true);                                          // following was switched off by dragging: switch it on again
+      setRefitNonce((n) => n + 1);                              // the effect below re-fits the map once the new data is drawn
+      setTick((n) => n + 1);
+      if (ok) toast('Live locations updated', 'success');
+      else toast('Could not refresh. Please try again.', 'error');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, refreshing, selectedId, toast]);
 
   useEffect(() => {
     let stopped = false;
@@ -398,6 +427,19 @@ export default function LiveTrackingPage() {
     m.map.panTo({ lat: last.lat, lng: last.lng });
   }, [selectedLastAt, follow, mapState]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // After Refresh: undo zooming / panning. Picked trip -> fit its whole route again; nobody picked -> fit all pins.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!refitNonce || mapState !== 'ready' || !m) return;
+    if (selectedId) {
+      const pts = line.length ? line : (selected?.last ? [{ lat: selected.last.lat, lng: selected.last.lng }] : []);
+      routeFitRef.current = selectedId;
+      fitRoute(pts);
+    } else {
+      fitAll();
+    }
+  }, [refitNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const showAll = useCallback(() => {
     routeFitRef.current = null;
     setSelectedId(null);
@@ -465,9 +507,16 @@ export default function LiveTrackingPage() {
   }, [empty, mapState]);
 
   const headerRight = (
-    <button type="button" className="btn btn-outline" onClick={load}>
-      <svg className="icon" aria-hidden="true"><use href="#i-spinner" /></svg>
-      <span className="btn-text">Refresh</span>
+    <button
+      type="button"
+      className={`btn btn-outline${refreshing ? ' is-loading' : ''}`}
+      onClick={refresh}
+      disabled={refreshing}
+      aria-busy={refreshing}
+      title="Get the latest locations now"
+    >
+      <svg className="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+      <span className="btn-text">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
     </button>
   );
 

@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import Layout from '../components/Layout';
 import ExpenseTable, { EmptyState } from '../components/ExpenseTable';
 import { useExpenses } from '../hooks/useExpenses';
+import RefreshButton from '../components/RefreshButton';
 import { useExpenseActions } from '../hooks/useExpenseActions';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
 import { formatMoney, isApproverRole } from '../utils/format';
@@ -42,7 +43,7 @@ export default function ExpensesPage() {
   const location = useLocation();
   const isApprover = isApproverRole(user);
 
-  const { expenses, loading, error, reload, upsert, remove } = useExpenses();
+  const { expenses, loading, refreshing, error, reload, upsert, remove } = useExpenses();
   const actions = useExpenseActions({ upsert, remove, reload });
 
   // The dashboard's status ledger opens a specific tab.
@@ -120,7 +121,8 @@ export default function ExpensesPage() {
   const changeType = (v) => { setTypeFilter(v); setPage(1); clearSelection(); };
   const changeEmployee = (v) => { setEmployeeFilter(v); setPage(1); clearSelection(); };
   const filtersOn = !!(typeFilter || employeeFilter);
-  const clearFilters = () => { setTypeFilter(''); setEmployeeFilter(''); setPage(1); clearSelection(); };
+  // Refresh: back to the regular view (no category / employee picked, nothing ticked), with the latest data.
+  const refresh = () => { setTypeFilter(''); setEmployeeFilter(''); setPage(1); clearSelection(); reload(); };
 
   const filterControls = (
     <div className="dash-filters exp-filters" role="group" aria-label="Filters">
@@ -138,11 +140,7 @@ export default function ExpensesPage() {
           {employeeOptions.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
-      {filtersOn && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-          <svg className="icon" aria-hidden="true"><use href="#i-x" /></svg> Clear
-        </button>
-      )}
+      <RefreshButton onRefresh={refresh} busy={refreshing} show={filtersOn} />
     </div>
   );
 

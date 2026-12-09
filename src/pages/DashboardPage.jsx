@@ -7,6 +7,7 @@ import MonthCalendar from '../components/MonthCalendar';
 import DayPanel from '../components/DayPanel';
 import ExpenseTable, { EmptyState } from '../components/ExpenseTable';
 import { useExpenses } from '../hooks/useExpenses';
+import RefreshButton from '../components/RefreshButton';
 import { useExpenseActions } from '../hooks/useExpenseActions';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
 import { formatMoney, formatDate, isApproverRole, expenseNo } from '../utils/format';
@@ -69,7 +70,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const isApprover = isApproverRole(user);
 
-  const { expenses, loading, error, reload, upsert, remove } = useExpenses();
+  const { expenses, loading, refreshing, error, reload, upsert, remove } = useExpenses();
   const actions = useExpenseActions({ upsert, remove, reload });
 
   const [view, setView] = useState(initialView);
@@ -261,6 +262,7 @@ export default function DashboardPage() {
 
   const filtersOn = !!(status || type || employee);
   const clearFilters = () => patch({ status: '', type: '', employee: '' });
+  const refresh = () => { clearFilters(); reload(); };      // back to the regular view, with the latest data
   const addOnDay = useCallback((key) => navigate('/new', { state: { presetDate: key } }), [navigate]);
 
   // ── Header ──
@@ -345,11 +347,7 @@ export default function DashboardPage() {
                   </select>
                 </label>
               )}
-              {filtersOn && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-                  <svg className="icon" aria-hidden="true"><use href="#i-x" /></svg> Clear
-                </button>
-              )}
+              <RefreshButton onRefresh={refresh} busy={refreshing} show={filtersOn} />
             </div>
           </div>
 
