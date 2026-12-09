@@ -3,6 +3,7 @@ import Layout from '../components/Layout';
 import TypeIcon from '../components/TypeIcon';
 import { EmptyState } from '../components/ExpenseTable';
 import { useExpenses } from '../hooks/useExpenses';
+import RefreshButton from '../components/RefreshButton';
 import { useExpenseActions } from '../hooks/useExpenseActions';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
 import { formatDateTime } from '../utils/format';
@@ -29,7 +30,7 @@ const ENDED_ACTION = /trip ended/i;   // the activity entry the server writes wh
 const TRAIL_STARTED = /live location tracking started/i;   // written when the first GPS point of a trip is saved
 const TRAIL_ALLOWED = /live location tracking allowed/i;   // written when the employee allowed tracking
 export default function LocationLogPage() {
-  const { expenses, loading, error, reload, upsert, remove } = useExpenses();
+  const { expenses, loading, refreshing, error, reload, upsert, remove } = useExpenses();
   const actions = useExpenseActions({ upsert, remove, reload });
 
   const [employee, setEmployee] = useState('');
@@ -88,6 +89,7 @@ export default function LocationLogPage() {
 
   const filtersOn = !!(employee || day);
   const clear = () => { setEmployee(''); setDay(''); };
+  const refresh = () => { clear(); reload(); };      // back to the regular list, with the latest trips
 
   return (
     <Layout title="Location log" subtitle="Where employees captured their location while filing expenses">
@@ -114,9 +116,7 @@ export default function LocationLogPage() {
               <span className="sr-only">Date</span>
               <input type="date" className="input" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Date" />
             </label>
-            {filtersOn && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>Clear</button>
-            )}
+            <RefreshButton onRefresh={refresh} busy={refreshing} show={filtersOn} />
           </div>
         </div>
 

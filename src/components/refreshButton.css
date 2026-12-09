@@ -1,0 +1,6 @@
+/* Refresh button (RefreshButton.jsx). Uses the app's own "spin" animation from index.css. */
+.refresh-btn .icon { flex: none; }
+.refresh-btn.is-busy .icon { animation: spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn.is-busy .icon { animation: none; }
+}

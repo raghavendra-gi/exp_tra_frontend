@@ -585,6 +585,8 @@ strong { font-weight:600; }
 .btn-secondary:hover:not([disabled]) { background:var(--border); }
 .btn-outline { background:var(--surface); color:var(--ink); border-color:var(--border-strong); }
 .btn-outline:hover:not([disabled]) { background:var(--surface-2); border-color:var(--ink-3); }
+/* Spinner on buttons that are busy (e.g. Live tracking → Refresh) */
+.btn.is-loading .icon { animation:spin .9s linear infinite; }
 .btn-success { background:var(--st-good); color:#fff; }
 .btn-success:hover:not([disabled]) { filter:brightness(.93); }
 .btn-danger { background:var(--st-critical); color:#fff; }

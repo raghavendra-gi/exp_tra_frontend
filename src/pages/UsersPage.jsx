@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import Layout from '../components/Layout';
 import Modal from '../components/Modal';
 import { EmptyState } from '../components/ExpenseTable';
+import RefreshButton from '../components/RefreshButton';
 
 /*
  * Accounts-only page (the route in App.jsx and GET/PUT /api/users both enforce it).
@@ -303,6 +304,7 @@ export default function UsersPage() {
 
   const filtersOn = !!(search || role || branch);
   const clear = () => { setSearch(''); setRole(''); setBranch(''); };
+  const refresh = () => { clear(); load(); };      // back to the regular list, with the latest users
   const changeGroup = (key) => { setGroup(key); setRole(''); setBranch(''); };
 
   const saved = (u, passwordChanged) => {
@@ -358,7 +360,7 @@ export default function UsersPage() {
                 {branchOptions.map((b) => <option key={b} value={b}>{b}</option>)}
               </select>
             </label>
-            {filtersOn && <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>Clear</button>}
+            <RefreshButton onRefresh={refresh} busy={loading} show={filtersOn} />
           </div>
         </div>
 
