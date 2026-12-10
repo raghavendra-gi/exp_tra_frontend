@@ -57,7 +57,7 @@ export const EXPENSE_TYPES = {
       { key: 'startMeterImage', type: 'file',   label: 'Start meter image', title: 'Upload start meter image', checkDuplicate: true, dupWith: [{ key: 'endMeterImage', label: 'End meter image' }],
         hint: "Photo of your vehicle's odometer at the start", required: true, stage: 'start' },
         
-      { key: 'endLocation',     type: 'place',  label: 'End location', placeholder: 'Where did you arrive?', required: true, stage: 'end' },
+      { key: 'endLocation',     type: 'place',  label: 'End location', placeholder: 'Where did you arrive?', required: true, stage: 'end', geolocate: true, freshFix: true },
       { key: 'routeInfo',       type: 'route',  label: 'Route', fromKey: 'startLocation', toKey: 'endLocation', kmKey: 'distanceKm', stage: 'end' },
       { key: 'distanceKm',      type: 'number', label: 'Total distance (km)', placeholder: 'Filled automatically from the route',
         required: true, min: 0.1, unit: 'km', autoKm: true, stage: 'end' },

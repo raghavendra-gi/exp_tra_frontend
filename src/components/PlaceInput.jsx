@@ -11,13 +11,18 @@ const text = (v) => (!v ? '' : typeof v === 'string' ? v : typeof v.text === 'st
 /* ── "Use my current location" helpers ───────────────────────────────────── */
 
 /** Position from the browser. Laptops have no GPS, so if the precise fix is slow or
- *  unavailable, accept an approximate one (Wi-Fi / network) instead of failing. */
-function getPosition() {
+ *  unavailable, accept an approximate one (Wi-Fi / network) instead of failing.
+ *
+ *  `fresh` is for a point that must be where the person is RIGHT NOW (the end of a trip). A phone is
+ *  happy to hand back a position it remembers from a minute ago (five in the fallback), which is fine for
+ *  "where I am starting" but could be a kilometre behind someone who has been driving. With `fresh` it
+ *  takes a new reading, and in the fallback accepts nothing older than 30 seconds. */
+function getPosition(fresh = false) {
   const ask = (opts) => new Promise((resolve, reject) =>
     navigator.geolocation.getCurrentPosition(resolve, reject, opts));
-  return ask({ enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }).catch((err) => {
+  return ask({ enableHighAccuracy: true, timeout: fresh ? 12000 : 8000, maximumAge: fresh ? 0 : 60000 }).catch((err) => {
     if (err?.code === 2 || err?.code === 3) {
-      return ask({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+      return ask({ enableHighAccuracy: false, timeout: 15000, maximumAge: fresh ? 30000 : 300000 });
     }
     throw err;
   });
@@ -254,7 +259,7 @@ export default function PlaceInput({ id, field, value, onChange, placeholder }) 
     if (!navigator.geolocation || locating) return;
     setLocating(true);
     try {
-      const pos = await getPosition();
+      const pos = await getPosition(!!field.freshFix);
       const { latitude: lat, longitude: lng } = pos.coords;
       const address = await addressFor(lat, lng);
 

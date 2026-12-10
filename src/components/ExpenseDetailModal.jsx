@@ -217,11 +217,9 @@ export default function ExpenseDetailModal({ expense: listExpense, onClose, onAc
             <TypeIcon type={expense.type} size="lg" />
             <span className="banner-title">{config.title || expense.type}</span>
           </div>
-          <div className="banner-sub">
-            Submitted by {expense.employee_name} on {formatDateTime(expense.submitted_date || expense.created_date)}
-          </div>
+          
           {!isApprover && expense.emp_no && expense.emp_no !== expense.id && (
-            <div className="banner-sub">Reference ID #{expense.id}: the number Accounts sees</div>
+            <div className="banner-sub">Reference ID #{expense.id}: the number Approvals sees</div>
           )}
         </div>
         <div className="banner-center">
