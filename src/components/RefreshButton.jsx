@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import './refreshButton.css';
 
 /*
- * "Refresh" button for the filter rows (Dashboard, All expenses, Manage users, Location log). It replaces the old "Clear"
+ * Refresh button for the filter rows (Dashboard, All expenses, Manage users, Location log). It replaces the old "Clear"
  * button and appears in the same situation: only while a filter is chosen (`show`). One click puts the screen back to the
  * regular view (every filter off) AND loads the latest data; the page passes that in as `onRefresh`.
+ *
+ * It shows only the icon, no text. The name is still there for screen readers (aria-label) and as a tooltip (title).
+ * While loading, the icon turns.
  *
  *   <RefreshButton onRefresh={refresh} busy={refreshing} show={filtersOn} />
  *
@@ -42,10 +45,10 @@ export default function RefreshButton({ onRefresh, busy = false, show = true, la
       onClick={handleClick}
       disabled={busy}
       aria-busy={busy}
-      title="Reset the filters and load the latest data"
+      aria-label={busy ? 'Refreshing…' : label}
+      title={busy ? 'Refreshing…' : `${label}: reset the filters and load the latest data`}
     >
       <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={REFRESH_PATH} /></svg>
-      <span className="btn-text">{busy ? 'Refreshing…' : label}</span>
     </button>
   );
 }

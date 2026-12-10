@@ -3,13 +3,11 @@ import Layout from '../components/Layout';
 import TypeIcon from '../components/TypeIcon';
 import { EmptyState } from '../components/ExpenseTable';
 import { useExpenses } from '../hooks/useExpenses';
-import RefreshButton from '../components/RefreshButton';
 import { useExpenseActions } from '../hooks/useExpenseActions';
 import { EXPENSE_TYPES } from '../constants/expenseTypes';
 import { formatDateTime } from '../utils/format';
 import { formatAccuracy, geoPoints, mapUrl } from '../utils/geo';
 import TripRouteModal from '../components/TripRouteModal';
-import TripTrailModal from '../components/TripTrailModal';
 
 /*
  * Location log (approvers only).
@@ -21,29 +19,33 @@ import TripTrailModal from '../components/TripTrailModal';
  *
  * Two views: "Live" shows trips that are In Progress (their start details only); "History" shows trips
  * that are finished, with where they ended, the distance and when they ended.
- *
- * In History, "Route" shows the PLANNED road route (start -> destination). "Travelled route" shows the route the phone
- * ACTUALLY recorded during the trip (live tracking): the path, the stops, stretches with no GPS data, and the claimed
- * distance against the tracked one. It appears for trips that have a recorded GPS trail; the others say "No GPS trail".
  */
 const ENDED_ACTION = /trip ended/i;   // the activity entry the server writes when a trip is ended
-const TRAIL_STARTED = /live location tracking started/i;   // written when the first GPS point of a trip is saved
-const TRAIL_ALLOWED = /live location tracking allowed/i;   // written when the employee allowed tracking
 export default function LocationLogPage() {
-  const { expenses, loading, refreshing, error, reload, upsert, remove } = useExpenses();
+  const { expenses, loading, error, reload, upsert, remove } = useExpenses();
   const actions = useExpenseActions({ upsert, remove, reload });
 
   const [employee, setEmployee] = useState('');
   const [day, setDay] = useState('');           // yyyy-mm-dd — one date, or empty for all
   const [view, setView] = useState('live');      // 'live' (trips In Progress) or 'history' (finished trips)
-  const [tripView, setTripView] = useState(null);  // the trip whose planned route is open
-  const [trailView, setTrailView] = useState(null);  // the trip whose travelled (GPS) route is open
+  const [tripView, setTripView] = useState(null);  // the trip whose route is open
 
-  // One row per captured point.
+  // One row per captured point, except that a trip's arrival point (endLocationGeo) is shown on the
+  // trip's own row, so a finished trip is still one row and "N completed trips" stays right.
   const all = useMemo(() => {
     const rows = [];
     for (const e of expenses) {
-      for (const p of geoPoints(e.data, EXPENSE_TYPES[e.type]?.fields)) {
+      const fields = EXPENSE_TYPES[e.type]?.fields || [];
+      const points = geoPoints(e.data, fields);
+      const arrivalOf = new Map();                 // start point key -> its arrival point
+      const joined = new Set();                    // arrival point keys shown on a start row
+      for (const rf of fields.filter((f) => f.type === 'route')) {
+        const start = points.find((q) => q.key === `${rf.fromKey}Geo`);
+        const arrival = points.find((q) => q.key === `${rf.toKey}Geo`);
+        if (start && arrival) { arrivalOf.set(start.key, arrival); joined.add(arrival.key); }
+      }
+      for (const p of points) {
+        if (joined.has(p.key)) continue;
         // A trip's start point has a matching "route" field (from -> to, startLocation -> endLocation).
         const routeField = (EXPENSE_TYPES[e.type]?.fields || []).find(
           (f) => f.type === 'route' && `${f.fromKey}Geo` === p.key,
@@ -51,16 +53,12 @@ export default function LocationLogPage() {
         const destination = routeField ? String(e.data?.[routeField.toKey] || '').trim() : null;
         const km = routeField?.kmKey ? Number(e.data?.[routeField.kmKey]) : NaN;
         const endEntry = Array.isArray(e.history) ? [...e.history].reverse().find((h) => ENDED_ACTION.test(h?.action || '')) : null;
-        const hist = Array.isArray(e.history) ? e.history : [];
-        const trailRecorded = hist.some((h) => TRAIL_STARTED.test(h?.action || ''));
-        const trailAllowed = hist.some((h) => TRAIL_ALLOWED.test(h?.action || ''));
         rows.push({
-          e, p, ms: Date.parse(p.at) || 0, isTripStart: !!routeField, destination,
+          e, p, ms: Date.parse(p.at) || 0, isTripStart: !!routeField, destination, arrival: arrivalOf.get(p.key) || null,
           live: e.status === 'In Progress',
           twoStage: !!EXPENSE_TYPES[e.type]?.twoStage,
           km: Number.isFinite(km) && km > 0 ? km : null,
           endedAt: endEntry?.at || '',
-          trailRecorded, trailAllowed,
         });
       }
     }
@@ -89,7 +87,6 @@ export default function LocationLogPage() {
 
   const filtersOn = !!(employee || day);
   const clear = () => { setEmployee(''); setDay(''); };
-  const refresh = () => { clear(); reload(); };      // back to the regular list, with the latest trips
 
   return (
     <Layout title="Location log" subtitle="Where employees captured their location while filing expenses">
@@ -116,7 +113,9 @@ export default function LocationLogPage() {
               <span className="sr-only">Date</span>
               <input type="date" className="input" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Date" />
             </label>
-            <RefreshButton onRefresh={refresh} busy={refreshing} show={filtersOn} />
+            {filtersOn && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>Clear</button>
+            )}
           </div>
         </div>
 
@@ -164,7 +163,7 @@ export default function LocationLogPage() {
                     />
                   </td>
                 </tr>
-              ) : rows.map(({ e, p, isTripStart, destination, twoStage, km, endedAt, trailRecorded, trailAllowed }) => (
+              ) : rows.map(({ e, p, isTripStart, destination, twoStage, km, endedAt, arrival }) => (
                 <tr key={`${e.id}-${p.key}`}>
                   <td className="c-emp">{e.employee_name}</td>
                   <td className="c-req">
@@ -192,6 +191,12 @@ export default function LocationLogPage() {
                             {endedAt && <>Ended {formatDateTime(endedAt)}</>}
                           </div>
                         )}
+                        {arrival && (
+                          <div className="field-hint" style={{ marginTop: 2 }}>
+                            Arrival captured {arrival.at ? formatDateTime(arrival.at) : ''}
+                            {arrival.accuracy != null && ` · ${formatAccuracy(arrival.accuracy)}`}
+                          </div>
+                        )}
                         <div className="field-hint" style={{ marginTop: 2 }}>Status: {e.status}</div>
                       </>
                     )}
@@ -216,28 +221,14 @@ export default function LocationLogPage() {
                           <svg className="icon" aria-hidden="true"><use href="#i-route" /></svg> Route
                         </button>
                       )}
-                      {isTripStart && isHistory && twoStage && (
-                        trailRecorded || trailAllowed ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            title="The route the phone recorded during the trip"
-                            onClick={() => setTrailView({
-                              id: e.id,
-                              title: `#${e.id} · ${e.type} — route travelled`,
-                              employee: e.employee_name,
-                              claimedKm: km,
-                            })}
-                          >
-                            <svg className="icon" aria-hidden="true"><use href="#i-map" /></svg> Travelled route
-                          </button>
-                        ) : (
-                          <span className="field-hint" title="Live tracking was not allowed for this trip">No GPS trail</span>
-                        )
-                      )}
                       <a className="btn btn-outline btn-sm" href={mapUrl(p.lat, p.lng)} target="_blank" rel="noopener noreferrer">
-                        <svg className="icon" aria-hidden="true"><use href="#i-external" /></svg> Map
+                        <svg className="icon" aria-hidden="true"><use href="#i-external" /></svg> {arrival ? 'Start map' : 'Map'}
                       </a>
+                      {arrival && (
+                        <a className="btn btn-outline btn-sm" href={mapUrl(arrival.lat, arrival.lng)} target="_blank" rel="noopener noreferrer" aria-label={`Arrival point of request ${e.id} on map`}>
+                          <svg className="icon" aria-hidden="true"><use href="#i-external" /></svg> End map
+                        </a>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -248,7 +239,6 @@ export default function LocationLogPage() {
       </div>
 
       {tripView && <TripRouteModal trip={tripView} onClose={() => setTripView(null)} />}
-      {trailView && <TripTrailModal trip={trailView} onClose={() => setTrailView(null)} />}
       {actions.elements}
     </Layout>
   );

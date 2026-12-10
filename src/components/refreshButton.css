@@ -1,5 +1,7 @@
-/* Refresh button (RefreshButton.jsx). Uses the app's own "spin" animation from index.css. */
-.refresh-btn .icon { flex: none; }
+/* Refresh button (RefreshButton.jsx): icon only, a square the same height as the filter drop-downs (34px).
+   Uses the app's own "spin" animation from index.css while loading. */
+.btn.refresh-btn { width: 34px; height: 34px; padding: 0; flex: none; }
+.btn.refresh-btn .icon { font-size: 18px; }
 .refresh-btn.is-busy .icon { animation: spin .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   .refresh-btn.is-busy .icon { animation: none; }
